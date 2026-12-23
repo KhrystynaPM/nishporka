@@ -643,7 +643,10 @@ function rowFormHtml(key) {
     const value = safeAttr(rowForm.values[f.key] || '');
     let input;
     if (f.type === 'number') {
-      input = '<div class="amtwrap"><input class="inp" id="' + id + '" data-field="' + f.key + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="' + value + '"><span aria-hidden="true">€</span></div>';
+      // type="text", а не "number": у полі number браузер може мовчки викинути кому,
+      // і «12,50» перетворюється на 1250. Тут бачимо саме те, що ввели, і перевіряємо самі.
+      // inputmode="decimal" — на телефоні все одно відкриється цифрова клавіатура.
+      input = '<div class="amtwrap"><input class="inp" id="' + id + '" data-field="' + f.key + '" type="text" inputmode="decimal" maxlength="15" placeholder="0" value="' + value + '"><span aria-hidden="true">€</span></div>';
     } else {
       input = '<input class="inp" id="' + id + '" data-field="' + f.key + '" type="' + (f.type || 'text') + '" maxlength="' + (f.type === 'url' ? 2000 : 200) + '" placeholder="' + f.placeholder + '" value="' + value + '">';
     }
@@ -695,11 +698,13 @@ async function saveRow() {
   data[b.text] = text;
 
   if (b.amount) {
-    const raw = (v[b.amount] || '').trim().replace(',', '.');
+    // Пробіли прибираємо («1 250» → «1250»), кому міняємо на крапку («12,50» → «12.50»).
+    const raw = (v[b.amount] || '').replace(/\s/g, '').replace(',', '.');
     const sum = Number(raw);
     if (!raw) return showRowError('Вкажіть суму.');
     // У базі сума має формат numeric(10,2): до 99 999 999,99 і два знаки після коми.
-    if (!Number.isFinite(sum) || sum < 0 || sum >= 1e8) return showRowError('Сума має бути числом від 0, наприклад 45 або 12.50.');
+    // /^\d+(\.\d{1,2})?$/ — лише цифри й, за потреби, крапка та 1–2 цифри після неї.
+    if (!/^\d+(\.\d{1,2})?$/.test(raw) || sum >= 1e8) return showRowError('Сума має бути числом від 0, до двох знаків після коми, наприклад 45 або 12,50.');
     data[b.amount] = Math.round(sum * 100) / 100;
   }
 
