@@ -1,0 +1,33 @@
+# Щоденний запит до бази, щоб безкоштовний Supabase не ставив її на паузу.
+# Supabase присипляє проєкт, якщо тиждень майже немає запитів.
+# Завдання лише ЧИТАЄ список подорожей, нічого не змінює.
+#
+# Важливо: якщо в репозиторії 60 днів немає змін, GitHub вимикає розклад.
+# Увімкнути знову: вкладка Actions → «Не дати базі заснути» → Enable workflow.
+name: Не дати базі заснути
+
+on:
+  schedule:
+    - cron: '17 5,11,17 * * *' # тричі на день, час UTC
+  workflow_dispatch: # кнопка «Run workflow» для запуску вручну
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Прочитати дані з бази
+        run: |
+          # Адресу й публічний ключ беремо з config.js, щоб не тримати їх у двох місцях.
+          url=$(sed -n "s/^const SUPABASE_URL = '\(.*\)';.*/\1/p" config.js)
+          key=$(sed -n "s/^const SUPABASE_KEY = '\(.*\)';.*/\1/p" config.js)
+          # Якщо база не відповіла, завдання стане червоним, а GitHub надішле лист.
+          for table in trips todos packing_items budget_items places; do
+            curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+              --output /dev/null -H "apikey: $key" "$url/rest/v1/$table?select=id&limit=1"
+            echo "$table: ок"
+          done
